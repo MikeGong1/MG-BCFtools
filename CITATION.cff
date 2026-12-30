@@ -4,9 +4,9 @@ message: |
   Danecek et al. Twelve years of SAMtools and BCFtools. GigaScience, 2021.
   https://doi.org/10.1093/gigascience/giab008
 type: software
-title: "MGBCFtools"
+title: "MG-BCFtools"
 authors:
   - name: "MikeGong1"
-repository-code: "https://github.com/MikeGong1/MGBCFtools"
-commit: "81b48ef244b4313ec9aff90f45d4ce02df0d819e"
-url: "https://github.com/MikeGong1/MGBCFtools/tree/81b48ef244b4313ec9aff90f45d4ce02df0d819e"
+repository-code: "https://github.com/MikeGong1/MG-BCFtools"
+version: "1.0.0"
+url: "https://github.com/MikeGong1/MG-BCFtools/releases/tag/v1.0.0"

@@ -1,4 +1,4 @@
-# MGBCFtools
+# MG-BCFtools
 
 Optimize variant filtering in the view subcommand
 
