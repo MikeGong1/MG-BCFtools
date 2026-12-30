@@ -81,6 +81,8 @@ typedef struct _args_t
     float min_af, max_af;
     char *fn_ref, *fn_out, **samples;
     int sample_is_file, force_samples;
+    int same_order, full_permutation;
+    kstring_t sample_buffer;
     char *include_types, *exclude_types;
     view_vtype_t include, exclude;
     int record_cmd_line;
@@ -232,6 +234,18 @@ static void init_data(args_t *args)
     {
         args->hsub = bcf_hdr_subset(args->hdr, args->n_samples, args->samples, args->imap);
         if ( !args->hsub ) error("Error occurred while subsetting samples\n");
+        // The VCF reader has already serialized FORMAT in file order.
+        // Preserve header subsetting, including validation and diagnostics.
+        if ( args->n_samples == bcf_hdr_nsamples(args->hdr) &&
+             args->n_samples == bcf_hdr_nsamples(args->hsub) &&
+             args->files->readers[0].file->format.format == vcf &&
+             !args->calc_ac && !args->filter_str && !args->gt_type &&
+             !args->trim_alts && !args->trim_star_allele && !args->sites_only )
+        {
+            for (i = 0; i < args->n_samples && args->imap[i] == i; ++i) {}
+            args->same_order = i == args->n_samples;
+            args->full_permutation = !args->same_order;
+        }
         if ( args->n_samples != bcf_hdr_nsamples(args->hsub) )
         {
             int i;
@@ -252,6 +266,7 @@ static void destroy_data(args_t *args)
             free(args->samples[i]);
         free(args->samples);
         free(args->imap);
+        ks_free(&args->sample_buffer);
     }
     if (args->hnull) bcf_hdr_destroy(args->hnull);
     if (args->hsub) bcf_hdr_destroy(args->hsub);
@@ -304,6 +319,29 @@ int bcf_all_phased(const bcf_hdr_t *header, bcf1_t *line)
     return all_phased;
 }
 
+// A full VCF permutation leaves each encoded field's shape and offset
+// unchanged. Gather its sample values once, including all padding and
+// phase bits. Keep the normal subsetting path for actual sample removal.
+static void reorder_samples(args_t *args, bcf1_t *line)
+{
+    if (bcf_unpack(line, BCF_UN_FMT) < 0)
+        error("Failed to unpack sample fields\n");
+    const int n = args->n_samples;
+    for (int i = 0; i < line->n_fmt; ++i)
+    {
+        bcf_fmt_t *fmt = &line->d.fmt[i];
+        const size_t width = fmt->size;
+        if (!width) continue;
+        const size_t bytes = width * n;
+        if (ks_resize(&args->sample_buffer, bytes) < 0)
+            error_errno("Failed to allocate sample buffer");
+        char *dst = args->sample_buffer.s;
+        for (int j = 0; j < n; ++j)
+            memcpy(dst + width * j, fmt->p + width * args->imap[j], width);
+        memcpy(fmt->p, dst, bytes);
+    }
+}
+
 int subset_vcf(args_t *args, bcf1_t *line)
 {
     if ( args->min_alleles && line->n_allele < args->min_alleles ) return 0; // min alleles
@@ -337,8 +375,12 @@ int subset_vcf(args_t *args, bcf1_t *line)
     int update_ac = args->calc_ac;
     if (args->n_samples)
     {
-        int non_ref_ac_sub = 0, *ac_sub = (int*) calloc(line->n_allele,sizeof(int));
-        bcf_subset(args->hdr, line, args->n_samples, args->imap);
+        int non_ref_ac_sub = 0;
+        int *ac_sub = args->calc_ac ? (int*) calloc(line->n_allele,sizeof(int)) : NULL;
+        if (line->n_sample != args->n_samples || (!args->same_order && !args->full_permutation))
+            bcf_subset(args->hdr, line, args->n_samples, args->imap);
+        else if (args->full_permutation)
+            reorder_samples(args, line);
         if ( args->calc_ac && !bcf_get_fmt(args->hdr,line,"GT") ) update_ac = 0;
         if ( update_ac )
         {
