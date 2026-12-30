@@ -1,49 +1,51 @@
-[![Build Status](https://api.cirrus-ci.com/github/samtools/bcftools.svg?branch=develop)](https://api.cirrus-ci.com/github/samtools/bcftools)
-[![Build status](https://ci.appveyor.com/api/projects/status/yanx5wnsdsqm4pay?svg=true)](https://ci.appveyor.com/project/samtools/bcftools)
-[![Github All Releases](https://img.shields.io/github/downloads/samtools/bcftools/total.svg)](https://github.com/samtools/bcftools/releases/latest)
+# MGBCFtools
 
-This is the official development repository for BCFtools. It contains all the vcf* commands
-which previously lived in the htslib repository (such as vcfcheck, vcfmerge, vcfisec, etc.)
-and the samtools BCF calling from bcftools subdirectory of samtools. 
+BCFtools 1.25 with reduced FORMAT processing in bcftools view when retaining or reordering all VCF samples.
 
-For a full documentation, see [bcftools GitHub page](http://samtools.github.io/bcftools/). 
+This repository builds on [samtools/bcftools](https://github.com/samtools/bcftools). See the [baseline documentation](https://github.com/MikeGong1/MGBCFtools/blob/09795cc2d3f9275e0ac2d0b44d837855b8aceee2/README.md) and the [MG source revision](https://github.com/MikeGong1/MGBCFtools/tree/81b48ef244b4313ec9aff90f45d4ce02df0d819e) for the two code snapshots.
 
-Other useful links:
-------------------
+## What changed
 
-File format specifications live on [HTS-spec GitHub page](http://samtools.github.io/hts-specs/)
-[htslib](https://github.com/samtools/htslib)
-[samtools](https://github.com/samtools/samtools)
-[tabix](https://github.com/samtools/tabix)
+- [vcfview.c](vcfview.c) — Checks the header mapping before reusing serialized FORMAT data. If all samples stay in file order, the fast path skips redundant splitting and reconstruction.
+- [vcfview.c](vcfview.c) — For a full permutation, gathers each field into a reusable buffer, preserving element padding and genotype phase bits. True subsets, allele-count recalculation and incompatible options keep the original path.
 
-### Citing
+## Performance and memory
 
-Please cite this paper when using BCFtools for your publications. http://samtools.github.io/bcftools/howtos/publications.html
+Four wide VCF inputs, four single-core runs per configuration on Xeon Platinum 8358. The command selected PASS records using a full sample list, disabled AC recalculation and wrote BGZF plus a TBI. Times sum per-input medians. RSS is the largest per-input median. The first row includes the library change. The second isolates the same-order shortcut on a shared tuned library. The third compares the final release-library combination with an older 1.22 installation in a separate run.
 
-> Twelve years of SAMtools and BCFtools </br>
-> Petr Danecek, James K Bonfield, Jennifer Liddle, John Marshall, Valeriu Ohan, Martin O Pollard, Andrew Whitwham, Thomas Keane, Shane A McCarthy, Robert M Davies, Heng Li </br>
-> _GigaScience_, Volume 10, Issue 2, February 2021, giab008, https://doi.org/10.1093/gigascience/giab008
+These measurements come from development builds. Unless specified otherwise, elapsed time and peak RSS are medians across runs. A fresh build can differ with the compiler, linked libraries and input. Times are wall-clock seconds. Speedup is baseline time divided by MG time. Peak RSS is in MiB. Negative RSS changes indicate savings.
 
-```
-@article{10.1093/gigascience/giab008,
-    author = {Danecek, Petr and Bonfield, James K and Liddle, Jennifer and Marshall, John and Ohan, Valeriu and Pollard, Martin O and Whitwham, Andrew and Keane, Thomas and McCarthy, Shane A and Davies, Robert M and Li, Heng},
-    title = "{Twelve years of SAMtools and BCFtools}",
-    journal = {GigaScience},
-    volume = {10},
-    number = {2},
-    year = {2021},
-    month = {02},
-    abstract = "{SAMtools and BCFtools are widely used programs for processing and analysing high-throughput sequencing data. They include tools for file format conversion and manipulation, sorting, querying, statistics, variant calling, and effect analysis amongst other methods.The first version appeared online 12 years ago and has been maintained and further developed ever since, with many new features and improvements added over the years. The SAMtools and BCFtools packages represent a unique collection of tools that have been used in numerous other software projects and countless genomic pipelines.Both SAMtools and BCFtools are freely available on GitHub under the permissive MIT licence, free for both non-commercial and commercial use. Both packages have been installed \\&gt;1 million times via Bioconda. The source code and documentation are available from https://www.htslib.org.}",
-    issn = {2047-217X},
-    doi = {10.1093/gigascience/giab008},
-    url = {https://doi.org/10.1093/gigascience/giab008},
-    note = {giab008},
-    eprint = {https://academic.oup.com/gigascience/article-pdf/10/2/giab008/36332246/giab008.pdf},
-}
+| Workload | Baseline (s) | MG (s) | Speedup | Baseline RSS | MG RSS | RSS change |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Stock 1.25 vs tuned stack | 3.02494 | 2.86991 | 1.05× | 32.36 | 30.58 | -5.5% |
+| Same HTSlib, shortcut only | 2.93913 | 2.86991 | 1.02× | 30.83 | 30.58 | -0.8% |
+| 1.22 vs final combination | 3.4397 | 2.80949 | 1.22× | 28.32 | 30.58 | +8.0% |
+
+## Result agreement and limits
+
+The measured outputs matched for compressed bytes, TBI, decoded content, sample order and indexed retrieval. Additional 216-case suites on two systems checked diagnostics, exit codes, duplicate and absent samples, VCF and BCF. The older baseline used less memory. These results cover the tested view paths only.
+
+## Quick start
+
+Run these commands in an environment with the [upstream prerequisites](https://github.com/MikeGong1/MGBCFtools/blob/09795cc2d3f9275e0ac2d0b44d837855b8aceee2/README.md). Replace example paths with your own.
+
+```bash
+git clone --branch mg-optimized https://github.com/MikeGong1/MGBCFtools.git
+cd MGBCFtools
+autoreconf -i
+./configure --with-htslib=/path/to/htslib
+make
+./bcftools view --help
 ```
 
-### Support
+[Build and usage notes](MG.md) · [Source changes](https://github.com/MikeGong1/MGBCFtools/compare/09795cc2d3f9275e0ac2d0b44d837855b8aceee2...81b48ef244b4313ec9aff90f45d4ce02df0d819e)
 
-If you have found a bug or would like a new feature, please report the same in the GitHub [BCFtools](https://github.com/samtools/bcftools/issues) issue tracker.
+## License
 
-For any security related issue, please send a mail to [samtools@sanger.ac.uk](mailto:samtools@sanger.ac.uk) instead of reporting in the GitHub issue tracker.
+See the [upstream license](LICENSE). MITNC applies only to separately licensable original MG contributions, including the new documentation and benchmark commentary. Upstream materials, third-party components, and rights already granted remain governed by their existing terms. See [MIT + NO CLAUDE (MITNC-1.0)](LICENSE-MG.txt) for the exclusion and its scope.
+
+## Citation
+
+Please cite the original method and identify the software revision used in your analysis. For this MG source snapshot, cite [MikeGong1, MGBCFtools (2026), 81b48ef244b4](https://github.com/MikeGong1/MGBCFtools/tree/81b48ef244b4313ec9aff90f45d4ce02df0d819e). [CITATION.cff](CITATION.cff) contains the software citation.
+
+- [Danecek et al. Twelve years of SAMtools and BCFtools. GigaScience, 2021](https://doi.org/10.1093/gigascience/giab008)

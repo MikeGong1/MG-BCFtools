@@ -1,0 +1,9 @@
+cff-version: 1.2.0
+message: "Please cite this software and the original papers listed in the README."
+type: software
+title: "MGBCFtools"
+authors:
+  - name: "MikeGong1"
+repository-code: "https://github.com/MikeGong1/MGBCFtools"
+commit: "81b48ef244b4313ec9aff90f45d4ce02df0d819e"
+url: "https://github.com/MikeGong1/MGBCFtools/tree/81b48ef244b4313ec9aff90f45d4ce02df0d819e"
